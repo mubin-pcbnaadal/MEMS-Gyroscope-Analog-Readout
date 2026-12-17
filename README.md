@@ -1,166 +1,280 @@
-# MEMS Gyroscope — Low-Noise Analog Readout Design
+# HiPSTr — Low-Noise Readout of a Matched-Mode MEMS Gyroscope
 
-**Status:** Work in progress | **Tools:** LTspice | **Domain:** MEMS, analog electronics and sensor instrumentation
+M2 Integrated Circuits and Systems (ICS), Université Paris-Saclay
+**HiPSTr — Final Laboratory**
 
-## Project overview
+**Authors:** Hafiz Muhammad Hammad, Mubinur Rashid Tahjib
+**Date:** 9 December 2026
 
-This project investigates the design and simulation of an analog front-end (AFE) for a capacitive MEMS vibratory gyroscope. The objective is to convert small capacitance variations caused by angular motion into measurable electrical signals while studying noise, sensitivity, bandwidth and stability.
+## Overview
 
-The mechanical resonances are represented using Butterworth–Van Dyke (BVD) equivalent circuits. Transimpedance amplifiers (TIAs) convert electrode currents into voltages, and a differential amplifier combines the two sense-electrode outputs.
+This repository contains the LTspice design files, simulation outputs, and final
+report for a discrete analog readout circuit for a vibratory **MEMS gyroscope**
+with matched drive and sense modes near **8.035 kHz**.
 
-## Operating principle
+The readout is built around **three transimpedance amplifiers (TIAs)** — one per
+sense electrode (North, South) and one for the drive pick-off (East) — followed
+by a **DC-coupled differential stage**, all using four **ADA4622-1** precision
+JFET-input op-amps. The drive and sense mechanical modes are represented with
+**Butterworth–Van Dyke (BVD)** equivalent circuits and verified against hand
+(analytical) calculations.
 
-The gyroscope contains a suspended proof mass with two mechanical modes:
+### Headline results (±5 V supply, LTspice simulation)
 
-- **Drive mode (X-axis):** electrostatic excitation at the West electrode produces oscillation. The East electrode monitors the drive motion.
-- **Sense mode (Y-axis):** angular rotation produces a Coriolis force perpendicular to the drive motion. North and South electrodes detect the resulting capacitance changes with opposite polarity.
+| Quantity | Value |
+|---|---|
+| Differential sensitivity | 249.8 mV/(rad/s) |
+| Angular-rate noise density | 1.9338 × 10⁻⁵ rad/s/√Hz |
+| Noise above thermomechanical (Brownian) limit | +2.38 % (analytical: +2.36 %) |
+| Output noise at resonance | 4.83 µV/√Hz |
+| Quiescent power | 28.6 mW |
+| Measurement range (±4.75 V rails) | ≈ 15.4 rad/s (3.85 V guaranteed swing) |
+| Estimated BOM cost | EUR 14.69 (24 components) |
 
-The Coriolis force is described by:
+A lower-cost, AC-coupled **ADA4001-2** alternative is also evaluated, trading
+reduced supply margin for ~43 % lower amplifier cost (see *Design alternatives*
+below).
 
-$$\mathbf{F}_C = 2m(\mathbf{v}\times\boldsymbol{\Omega})$$
+---
 
-For a constant proof-mass bias and sinusoidal capacitance variation, the motional current amplitude is approximately:
+## 1. Sensor model
 
-$$I_m = 2\pi f V_b\Delta C$$
+![BVD equivalent models](figures/fig1_bvd_models.png)
+*Figure 1 — Equivalent sense-mode (shared mechanical branch, copied to North/South
+electrodes) and drive-mode (West excitation, East pick-off) BVD circuits.*
 
-## System architecture
+The drive and sense modes are each modeled as a motional **R‑L‑C** branch in
+series with the electrode and interconnect capacitances:
 
-```mermaid
-flowchart TD
-    A[West electrode excitation] --> B[Drive BVD model]
-    B --> C[East electrode TIA]
-    B --> D[Coriolis coupling]
-    E[Angular velocity] --> D
-    D --> F[Sense BVD model]
-    F --> G[North electrode pickup]
-    F --> H[South electrode pickup]
-    G --> I[North TIA]
-    H --> J[South TIA]
-    I --> K[Differential amplifier]
-    J --> K
-    K --> L[Sense output voltage]
-```
+| Parameter | Sense | Drive |
+|---|---|---|
+| Resonance | 8034.876 Hz | 8034.863 Hz |
+| Quality factor | 2436.4 | 23 952 |
+| Motional resistance | 12.8614 MΩ | 20.8148 MΩ |
+| Motional inductance | 620.695 kH | 9.87543 MH |
+| Motional capacitance | 0.632126 fF | 0.0397308 fF |
+| Electrode capacitance | 345 fF | 225 fF |
+| Interconnect capacitance | 10 pF | 10 pF |
+| Mechanical bandwidth (calc.) | 3.298 Hz | 0.3355 Hz |
 
-The planned readout uses two mechanical resonator models and four operational amplifiers: one drive TIA, two sense TIAs and one differential amplifier. A complete closed-loop implementation would additionally require drive control (PLL/AGC) and angular-rate demodulation.
+A proof-mass bias of **20.915 V** sets the matched-mode condition. North and
+South sense currents are equal in magnitude and **antiphase** (shared mechanical
+branch, opposite transducer gain) — this is the basis for the common-mode
+rejection performed later by the difference amplifier. Electrode and cable
+capacitances are kept in the electrical model specifically because they shape
+the TIA's noise gain, not just its signal gain.
 
-## Design parameters
+Design constraints imposed by the lab: Analog Devices op-amps, ±5 V supply,
+R_f ≤ 1 GΩ, C_f ≥ 1 pF, and 10 pF interconnect capacitance at each electrode.
 
-| Parameter | Drive mode | Sense mode |
-|---|---:|---:|
-| Resonant frequency | 8034.86 Hz | 8034.87 Hz |
-| Quality factor | 23952.3 | 2436.45 |
-| Nominal electrode capacitance | 225 fF | 345 fF (North) |
-| Capacitance variation | 4.6 fF | 0.18 fF |
-| Estimated motional current | 4.86 nA | 190 pA |
-| Target thermal current noise density | 27 fA/√Hz | 35 fA/√Hz |
-| Mechanical bandwidth, f₀/Q | 0.3355 Hz | 3.298 Hz |
+## 2. Analytical design
 
-The nominal proof-mass bias is 20.915 V. The drive excitation is 100 mV, and the sense signal corresponds to an angular velocity of 0.1 rad/s. Equal North and South electrode capacitances are a preliminary symmetry assumption.
+At T = 300.15 K and f₀ = 8034.87 Hz (ω₀ = 50 485 rad/s):
 
-## BVD equivalent circuit modeling
+- **BVD relations:** f₀ = 1/(2π√(L_mC_m)), Q = ω₀L_m/R_m, Δf = R_m/(2πL_m)
+  → sense Δf = 3.298 Hz, drive Δf = 0.3355 Hz.
+- **Transduced current:** I_s = V_b·ω₀·ΔC_s/Ω = 1.9006 nA/(rad/s) (sense);
+  I_d ≈ 4.8043 nA at 100 mV drive excitation.
+- **Brownian current limit:** √(4kT/R_m) = 35.90 fA/√Hz (sense), giving a sense
+  rate-noise floor n_B = 0.034 aF/√Hz ÷ 1.8 fF/(rad/s) = **1.8889 × 10⁻⁵ rad/s/√Hz**.
+- **TIA transimpedance:** with R_f = 500 MΩ, C_f = 1.1 pF → feedback pole
+  f_p = 289.4 Hz, |Z_f(f₀)| = 17.996 MΩ.
+- **Stage gains:** S_TIA = I_s·|Z_f| = 34.20 mV/(rad/s); differential gain
+  G = 36.5 kΩ/10 kΩ = 3.65 → S_OUT = 2·G·S_TIA = **249.7 mV/(rad/s)** (analytical),
+  matching the 249.8 mV/(rad/s) LTspice result.
+- **Electronic noise:** with e_n ≈ 12.05 nV/√Hz, i_n = 0.8 fA/√Hz and total input
+  capacitance C_T = 15.445 pF, the equivalent input current noise is
+  i_e = √(4kT/R_f + i_n² + (ω₀C_Ten)²) = **11.05 fA/√Hz**, combining in
+  quadrature with the Brownian limit and a small differential-stage
+  contribution to give n_tot = **1.9334 × 10⁻⁵ rad/s/√Hz** (analytical excess
+  +2.36 %, vs. +2.38 % simulated).
+- **DC/power:** input-bias-current offset ≈ 1 mV (typical I_B·R_f); quiescent
+  power P_q = 4 · 0.66 mA · 10 V ≈ **26.4 mW** (typical), 28.6 mW simulated.
 
-Each simplified BVD model contains a series motional resistance, inductance and capacitance, together with a static capacitance representing the electrical port.
+Full derivations are in Section 2 of `HiPSTr_Report.pdf`.
 
-$$f_0=\frac{1}{2\pi\sqrt{L_m C_m}}$$
+## 3. Final readout circuit
 
-$$Q=\frac{2\pi f_0 L_m}{R_m}$$
+![Final readout circuit](figures/fig2_final_circuit.png)
+*Figure 2 — Final ADA4622 readout: three TIAs (North, South, Drive/East) followed
+by a DC-coupled difference amplifier producing `OUT`.*
 
-| Equivalent component | Drive | Sense (preliminary) |
-|---|---:|---:|
-| Rm | 20.58 MΩ | 13.5247 MΩ |
-| Lm | ≈9.76 MH | ≈652.7 kH |
-| Cm | ≈0.0402 fF | ≈0.601 fF |
-| C0 | 225 fF | 345 fF |
-| Standalone AC excitation | 100 mV | 2.57 mV |
+- **TIA stage (U1/U2/U3):** R_f = 500 MΩ, C_f = 1.1 pF per channel. The resistor
+  gives a DC return path and sets resistor-current noise; the C0G capacitor sets
+  signal transimpedance and stabilizes the loop. At tolerance limits
+  (R_f,max = 525 MΩ, C_f,min = 1.05 pF) the design stays within the 1 GΩ / 1 pF
+  lab constraints.
+- **Difference amplifier (U4):** 10 kΩ / 36.5 kΩ resistor pairs subtract the
+  North/South TIA outputs, doubling the antiphase Coriolis signal while
+  rejecting common-mode terms; gain 3.65 leaves output headroom. The stage is
+  DC-coupled to minimize parts count for room-temperature operation.
+- **Supplies/decoupling:** ±5 V rails (VPOS/VNEG), each op-amp supply pin gets a
+  local 100 nF bypass capacitor plus 10 µF bulk decoupling per rail (CD1–CD8,
+  CB1/CB2 in the schematic).
+- **Layout sensitivity called out in the report:** 50 GΩ parasitic leakage in
+  parallel with the 500 MΩ feedback resistor shifts DC gain by ~1 %; 0.2 pF of
+  stray feedback capacitance reduces signal gain by ~15 %. A clean, guarded
+  high-impedance input layout and post-build calibration are recommended.
 
-The drive model uses an effective resistance calibrated to the target motional current. The preliminary sense model uses a noise-calibrated resistance, assuming 300 K and an equivalent motional resistor as the source of the specified thermal current noise. The 2.57 mV source represents equivalent Coriolis excitation, not a physical voltage applied to a sense electrode.
+| Quantity | Analytical | LTspice |
+|---|---|---|
+| Sense current per rad/s (nA) | 1.9006 | 1.9006 |
+| Drive current at 100 mV (nA) | 4.8043 | 4.8043 |
+| Sense bandwidth (Hz) | 3.298 | 3.297 |
+| Drive bandwidth (Hz) | 0.3355 | 0.335 |
+| Transimpedance at resonance (MΩ) | 17.996 | 18.007 |
+| Feedback pole (Hz) | 289.4 | 289.9 |
+| Sense TIA sensitivity (mV/(rad/s)) | 34.20 | 34.22 |
+| Drive output (mV) | 86.46 | 86.42 |
+| Differential sensitivity (mV/(rad/s)) | 249.7 | 249.8 |
+| Output mechanical bandwidth (Hz) | 3.30 | 3.295 |
 
-These are simplified simulation equivalents, not physical PCB components. A full multiport model must distinguish static electrode capacitances from inter-electrode feedthrough and account for electromechanical coupling.
+## 4. Frequency response and sensitivity
 
-## Analog front-end design
+![BVD frequency response](figures/fig3_bvd_response.png)
+*Figure 3 — Simulated BVD current responses. (a) Sense-mode current peaks at
+1.9006 nA/(rad/s), −3 dB width 3.30 Hz. (b) Drive-mode current peaks at 4.8043 nA
+for 0.1 V drive, −3 dB width 0.335 Hz. (c) North/South sense currents are
+confirmed **antiphase (180°)**. (d) Drive-mode phase response.*
 
-The TIA converts small sensor currents into measurable output voltages. Its ideal feedback impedance is:
+![Narrowband TIA and difference-amplifier output](figures/fig4_narrowband_output.png)
+*Figure 4 — LTspice narrow-band output. (a) Individual North/South TIA outputs,
+peaking at 34.22 mV/(rad/s). (b) Final differential output `OUT`, peaking at
+249.8 mV/(rad/s), −3 dB bandwidth 3.30 Hz (≈ −12.05 dB conversion gain for a
+1 rad/s input).*
 
-$$Z_f(s)=\frac{R_f}{1+sR_fC_f}$$
+![Wideband output and transimpedance](figures/fig5_wideband_transimpedance.png)
+*Figure 5 — (a) Wideband (10 Hz–100 MHz) output magnitude: a coarse 100-point/decade
+sweep under-resolves the mechanical resonance, so a 4001-point narrow sweep
+(8030–8040 Hz) is overlaid to capture the true 249.8 mV peak. (b) Simulated TIA
+transimpedance vs. the ideal R_f‖C_f response — they diverge above ≈0.60 MHz,
+distinct from both the 289 Hz feedback pole and the 3.3 Hz mechanical bandwidth.*
 
-$$V_{out}(s)=-I_{in}(s)Z_f(s)$$
+## 5. Noise, stability and power
 
-| Parameter | Drive TIA | Planned sense TIAs |
-|---|---:|---:|
-| Feedback resistance | 100 MΩ | 1 GΩ |
-| Feedback capacitance | 0.1 pF | 0.1 pF |
-| Initial supply | ±5 V | ±5 V |
-| Initial op-amp model | UniversalOpamp2 | UniversalOpamp2 |
+![Noise budget](figures/fig6_noise_contributions.png)
+*Figure 6 — (a) Input-referred rate-noise density vs. frequency: simulated total
+(19.338 µrad/s/√Hz at resonance) against the 18.889 µrad/s/√Hz Brownian
+(thermomechanical) limit and the 19.33 µrad/s/√Hz analytical estimate. (b) Noise
+budget by source at 8034.87 Hz, combined by root-sum-square:*
 
-The sense channels will be combined using a unity-gain differential amplifier, with the aim of reinforcing opposite-polarity signals and rejecting common-mode interference.
+| Noise source | Contribution (µrad/s/√Hz) | Share |
+|---|---|---|
+| MEMS Brownian motion (R_mS) | 18.89 | 95.4 % |
+| TIA op-amps (U1, U2) | 3.53 | 3.3 % |
+| Feedback resistors R_f (N + S) | 2.14 | 1.2 % |
+| Difference amplifier (U4, R1, R2) | 0.38 | 0.0 % |
+| **Total (RSS)** | **19.34** | **100 %** |
 
-Feedback values and supply rails are provisional. Final values depend on actual op-amp characteristics, parasitic capacitances, noise, stability and component availability.
+The mechanical (Brownian) noise dominates, as intended for a well-designed
+readout — the electronics add only ~2.4 % in quadrature.
 
-## Simulation results
+![Loop gain and transient response](figures/fig7_loopgain_transient.png)
+*Figure 7 — (a)/(b) Loop-gain magnitude and phase for all four feedback loops.
+(c) Transient steady-state output at 14 rad/s input vs. the ±4.75 V supply rail
+and the 3.85 V guaranteed-swing limit. (d) Simulated vs. analytical output
+amplitude across input rate, confirming linearity up to 14 rad/s (3.497 V peak,
+no clipping).*
 
-### Drive BVD — completed
+| Loop | Crossover | Phase margin |
+|---|---|---|
+| North TIA (U1) | 593 kHz | 86.8° |
+| South TIA (U2) | 584 kHz | 87.6° |
+| Drive TIA (U3) | 584 kHz | 86.2° |
+| Difference amplifier, light load | 1.66 MHz | 61.9° |
+| Difference amplifier, 2 kΩ ‖ 100 pF | 1.45 MHz | 57.4° |
 
-- Resonance reproduced near 8034.86 Hz.
-- Motional current approximately 4.86 nA.
+All four loops are stable with healthy margins; the difference amplifier is the
+least-margined loop once loaded (57.4° at 2 kΩ‖100 pF). Adding 1.5 pF across
+each 36.5 kΩ resistor recovers ≈78° phase margin under the same loaded test, if
+more headroom is wanted.
 
-### Drive TIA — initial AC verification completed
+**Measurement range.** Using the datasheet's 4.1 V peak nominal-supply swing
+estimate, |Ω_max| = 4.1 / 0.2498 ≈ 16.4 rad/s. At the simulated ±4.75 V rails
+(3.85 V guaranteed swing), this becomes ≈ 15.4 rad/s; the transient simulation
+at 14 rad/s confirms 3.497 V peak output with no clipping. Note: a higher
+differential gain increases sensitivity but *reduces* this electronic
+measurement range — it's a direct trade-off. At elevated temperature, a 1.5 nA
+bias current would add ≈0.75 V offset per TIA; AC-coupling the difference stage
+would block this from propagating further (not implemented here, to keep the
+DC-coupled design simple for room-temperature operation).
 
-- AC sweep: 8030–8040 Hz, 10001 points.
-- Observed peak output: approximately 456 mV near 8034.8 Hz.
-- Ideal motional-only output at resonance: approximately 434 mV.
-- The simulated peak and antiresonance dip arise from the combination of motional current and static-capacitance feedthrough in the simplified model.
+## 6. Component cost and design alternatives
 
-These are simulation results, not measured hardware performance.
+| Value | Part number | Qty | EUR/ea | EUR |
+|---|---|---|---|---|
+| Op-amp | ADA4622-1ARZ | 4 | 2.670 | 10.680 |
+| 500 MΩ | HMC1206JT500M | 3 | 0.559 | 1.677 |
+| 1.1 pF | GJM1555C1H1R1WB01D | 3 | 0.178 | 0.534 |
+| 10 kΩ | CRCW060310K0FKEA | 2 | 0.089 | 0.178 |
+| 36.5 kΩ | CRCW060336K5FKEA | 2 | 0.089 | 0.178 |
+| 100 nF | C0603C104K5RACTU | 8 | 0.142 | 1.136 |
+| 10 µF | GRM21BR61E106KA73L | 2 | 0.151 | 0.302 |
+| **Total** | | **24** | | **14.685** |
 
-### Sense BVD and readout — in development
+(Unit prices from Mouser France, December 2026.)
 
-The standalone sense model is expected to produce a 190 pA resonant current near 8034.87 Hz. With the proposed sense feedback network, the ideal motional output is approximately 36.9 mV per channel and 73.8 mV after unity-gain differential subtraction, assuming symmetric electrodes. These predictions have not yet been verified in simulation.
+**ADA4622 vs. ADA4001-2 alternative** (separately simulated, AC-coupled circuit
+using the same 500 MΩ / 1.1 pF TIA values but gain 4.02):
 
-## Development roadmap
+| | Primary: ADA4622 | Alternative: ADA4001-2 |
+|---|---|---|
+| Rated symmetric supply | ±2.5–15 V | ±5–18 V |
+| Amplifiers / packages | 4 / 4 | 4 / 2 |
+| Differential gain | 3.65 | 4.02 |
+| Sensitivity | 249.8 mV/(rad/s) | 275.2 mV/(rad/s) |
+| Rate noise | 1.9338 × 10⁻⁵ rad/s/√Hz | 1.9227 × 10⁻⁵ rad/s/√Hz |
+| Brownian excess | 2.38 % | 1.79 % |
+| Worst simulated phase margin | 57.4° | 79° |
+| Amplifier cost | EUR 10.68 | EUR 4.58 |
+| Complete BOM | EUR 14.69 | EUR 13.48 |
 
-- [x] Drive-mode BVD modeling
-- [x] Drive TIA schematic and initial AC simulation
-- [x] Preliminary sense-mode BVD parameter calculations
-- [ ] Sense-mode BVD simulation and verification
-- [ ] Coriolis coupling implementation
-- [ ] North and South sense TIAs
-- [ ] Differential amplifier
-- [ ] Integrated gyroscope simulation
-- [ ] Analog Devices op-amp selection and realistic SPICE models
-- [ ] Input-referred and output noise analysis
-- [ ] Narrow- and wide-bandwidth configurations
-- [ ] Stability, sensitivity and SNR evaluation
-- [ ] Component selection and bill of materials
+The ADA4001-2 is cheaper (two dual packages save 57 % on amplifier cost), has
+slightly lower noise excess and better phase margin — but it's rated from
+±5 V only, leaving **no downward supply-voltage margin** at the nominal ±5 V
+operating point. The ADA4622 was therefore selected for its supply margin and
+full characterization at ±5 V, not for lower noise.
 
-## Proposed repository structure
+## Repository contents
 
-```text
-MEMS-Gyroscope-Analog-Readout/
-├── README.md
-├── simulations/
-│   ├── Gyro_Drive_BVD.asc
-│   ├── Gyro_Drive_TIA.asc
-│   ├── Gyro_Sense_BVD.asc
-│   ├── Gyro_Sense_TIA.asc
-│   └── Gyro_Complete_System.asc
-├── results/
-├── calculations/
-└── documentation/
-```
+| File | Description |
+|---|---|
+| `HiPSTr_Report.pdf` | Final report (this README summarizes it): BVD sensor modeling, analytical hand calculations, final circuit design, frequency response, noise/stability analysis, component cost, and the ADA4001-2 alternative comparison. |
+| `simulation_loopanalysis.asc` | LTspice schematic used for the loop-gain / stability analysis (`.step param SEL list 1 2 3 4`), stepping an AC injection source through each of the four feedback loops (North TIA, South TIA, Drive TIA, difference amplifier) to extract crossover frequency and phase margin per loop (Figure 7a/b, Table 3). |
+| `simulation_loopanalysis.log` | LTspice run log for the loop-analysis simulation (solver settings, per-step operating-point convergence, elapsed time: 1.395 s for all 4 steps). |
+| `simulation_loopanalysis.raw` | Raw AC simulation data (binary) corresponding to `simulation_loopanalysis.asc`. Open with LTspice, or parse with a tool such as `PyLTSpice` / `ltspice-raw-reader`. |
+| `simulation_loopanalysis.op.raw` | Raw DC operating-point data (binary) for the same circuit. |
+| `Simulationnoise_wideband_narrow.asc` | LTspice schematic for the frequency-response and noise analysis: wideband AC sweep (10 Hz–100 MHz, `.ac dec 100`), a narrowband sweep around resonance (`.ac lin 4001 8030 8040`), and the `.noise V(OUT) VRATE` analysis used to compute the input-referred angular-rate noise density (Figures 3–6). |
+| `README.txt` | Note on the ADA4622 SPICE model dependency (see below). |
+| `figures/` | PNG renders of the report's schematics and plots (Figures 1–7), used in this README. |
 
-The structure includes planned files that will be added as development progresses.
+## Dependencies
 
-## Running the simulations
+The schematics use the LTspice symbol `OpAmps\ADA4622`, with the SPICE model
+**`ADA4622.lib`** (Analog Devices, © 2021). This model ships with LTspice itself
+(loaded automatically from `...\LTspice\lib\sub\ADA4622.lib`) and is **not
+included** in this repository. The simulations were run and verified with
+**LTspice 26.1.1** (run log records LTspice 26.0.2 for the loop-analysis run).
 
-1. Install [LTspice](https://www.analog.com/en/resources/design-tools-and-calculators/ltspice-simulator.html).
-2. Open the available `.asc` schematic in the simulations directory.
-3. Run the AC analysis and probe the motional branch current or TIA output voltage.
-4. Compare the resonant frequency, peak amplitude and bandwidth against the design targets.
+If your LTspice installation is missing the model:
+- Update LTspice via **Tools → Sync Release**, or
+- Download the model from the ADA4622 product page at [analog.com](https://www.analog.com).
 
-## Engineering skills demonstrated
+## Reproducing the simulations
 
-MEMS equivalent circuit modeling, analog front-end design, capacitive sensor interfaces, transimpedance amplification, differential sensing, frequency-domain simulation and noise-aware circuit design.
+1. Install LTspice (26.1.1 or later recommended) and ensure the `ADA4622.lib`
+   model is present (see Dependencies above).
+2. Open `simulation_loopanalysis.asc` or `Simulationnoise_wideband_narrow.asc`
+   directly in LTspice.
+3. Run the simulation — the `.step` / `.ac` / `.noise` directives are already
+   embedded in each schematic, so no manual setup is needed.
+4. Inspect the resulting `.raw` files in LTspice's waveform viewer, or parse
+   them programmatically (e.g. with `PyLTSpice` in Python) to reproduce the
+   plots in the report.
 
-## Academic context
+## Reference
 
-Developed as an academic MEMS instrumentation project within the Integration Circuits and Systems (ICS) master's program at Université Paris-Saclay / CentraleSupélec. University-provided materials and third-party models should only be redistributed with appropriate permission.
+Full derivations, equations, component-level tables and all simulation plots
+are in `HiPSTr_Report.pdf`. The report was produced for the M2 ICS "HiPSTr"
+course (Mechanics / Transduction / Inertial Sensors lectures, J. Juillard,
+Université Paris-Saclay, 2026–2027).

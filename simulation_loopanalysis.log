@@ -1,0 +1,26 @@
+LTspice 26.0.2 for Windows
+Circuit: C:\Users\Mubin\Downloads\HIPSTR_Simulation\HIPSTR_Simulation\simulation_loopanalysis.net
+Start Time: Mon Dec 14 13:14:08 2026
+
+.step sel=1
+solver = Normal
+Maximum thread count: 22
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+
+.step sel=2
+Direct Newton iteration succeeded in finding operating point.
+
+.step sel=3
+Direct Newton iteration succeeded in finding operating point.
+
+.step sel=4
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 1.395 seconds.
+
+Files loaded:
+C:\Users\Mubin\Downloads\HIPSTR_Simulation\HIPSTR_Simulation\simulation_loopanalysis.net
+C:\Users\Mubin\AppData\Local\LTspice\lib\sub\ADA4622.lib
+
